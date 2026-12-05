@@ -35,6 +35,8 @@ from .video import VideoError, ffmpeg_available
 log = logging.getLogger("uvicorn.error.tachycam")  # shows up in the uvicorn log with no extra setup
 
 CFG = load_config(os.environ.get("TACHYCAM_CONFIG"))
+if os.environ.get("VERCEL"):  # Vercel Functions reject request bodies over 4.5 MB; say so in /api/info
+    CFG["api"]["max_upload_mb"] = min(CFG["api"]["max_upload_mb"], 4)
 MAX_BYTES = int(CFG["api"]["max_upload_mb"] * 1024 * 1024)
 MULTIPART_SLACK = 64 * 1024  # form fields and boundaries around the file
 CHUNK = 1024 * 1024

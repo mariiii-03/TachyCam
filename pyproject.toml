@@ -3,6 +3,21 @@ name = "tachycam"
 version = "0.3.0"
 description = "Count a child's breaths from a phone video of the chest (WHO IMCI triage aid)"
 requires-python = ">=3.12"
+# Runtime dependencies for Vercel, which reads this file. Same pins as requirements.txt
+# (used by Docker and `make install`): change both together.
+dependencies = [
+    "numpy==2.5.5",
+    "scipy==1.18.1",
+    "opencv-python-headless==5.1.0.95",
+    "PyYAML==6.0.4",
+    "fastapi==0.165.1",
+    "uvicorn==0.55.0",
+    "python-multipart==0.0.34",
+    "opentelemetry-api==1.45.3",
+]
+
+[tool.vercel]
+entrypoint = "tachycam.api:app"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
