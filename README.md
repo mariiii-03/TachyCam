@@ -64,6 +64,8 @@ the API. Run `make api` and open http://127.0.0.1:8000. Browser tests: `make e2e
 - **Report:** the reading, a rate scale with the age cutoff, and the breathing trace with each
   detected breath numbered. "Replay clip" plays the video (kept only in the browser) with a
   playhead over the marks. On a refusal, a 60-second hand-count timer. Printable.
+- A progress bar (age, video, result), a plain-words line under each result, and the five
+  quality checks the server ran, each marked passed or failed.
 - Light and dark themes. The disclaimer stays visible on every screen.
 - Fonts: IBM Plex Sans and Mono, served from `frontend/fonts` (no third-party requests).
 

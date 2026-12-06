@@ -13,6 +13,7 @@ const $ = (id) => document.getElementById(id);
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const wide = window.matchMedia("(min-width: 1024px)");
 const SVG_NS = "http://www.w3.org/2000/svg";
+const CHECK_KEYS = ["irregular_motion", "not_periodic", "estimates_disagree", "too_little_motion", "edge_of_range"];
 const PANELS = { setup: "r-empty", camera: "camera", progress: "r-progress", error: "r-error", report: "r-result" };
 
 const state = {
@@ -49,6 +50,33 @@ function setView(v) {
   for (const [name, id] of Object.entries(PANELS)) show($(id), name === v);
   $("setup").inert = v === "camera" || v === "progress";
   show($("back-result"), v === "setup" && Boolean(state.result));
+  updateFlow();
+}
+
+function ageShort(months) {
+  return months < 24 ? t("ageMonthsShort", { m: oneDecimal(months) }) : t("ageYearsShort", { y: oneDecimal(months / 12) });
+}
+
+/** The Age -> Video -> Result bar: where the user is, and what each step holds. */
+function updateFlow() {
+  const v = state.view, reported = v === "report" && Boolean(state.result);
+  const age = readAge();
+  const months = reported ? state.ageMonths : !age.error && age.months != null ? age.months : null;
+  const step = (n, st, sub) => {
+    const li = $(`flow-${n}`);
+    li.dataset.state = st;
+    if (st === "current") li.setAttribute("aria-current", "step");
+    else li.removeAttribute("aria-current");
+    setText($(`flow-${n}-sub`), sub);
+  };
+  const ageDone = months != null;
+  step(1, ageDone ? "done" : v === "setup" ? "current" : "skip",
+    ageDone ? ageShort(months) : v === "setup" ? t("flowOptional") : t("flowNoAge"));
+  const src = { recorded: "flowSrcRecorded", uploaded: "flowSrcUploaded", sample: "flowSrcSample" }[state.source] || "flowSrcUploaded";
+  const vid = { setup: [ageDone ? "current" : "upcoming", t("flowChoose")], camera: ["current", t("flowFilming")],
+    progress: ["current", t("flowSending")], error: ["current", t("flowFailed")], report: ["done", t(src)] }[v];
+  step(2, vid[0], vid[1]);
+  step(3, reported ? "done" : "upcoming", reported ? t(`level_${levelOf(state.result)}`) : v === "progress" ? t("flowWaiting") : "");
 }
 
 function setDisclaimer(text) { setText($("disclaimer"), text); }
@@ -137,6 +165,11 @@ function renderBands(activeMonths = null) {
 }
 
 function updateAgeHelp() {
+  ageHelp();
+  updateFlow();
+}
+
+function ageHelp() {
   const age = readAge();
   const help = $("age-help"), err = $("age-error");
   $("age").setAttribute("aria-invalid", age.error ? "true" : "false");
@@ -555,11 +588,38 @@ function showResult(r) {
   manual.show(level === "recount", band ? band.cutoff_bpm : null);
   const src = { recorded: "srcRecorded", uploaded: "srcUploaded", sample: "srcSample" }[state.source] || "srcUploaded";
   setText($("r-meta"), t("meta", { src: t(src), d: Math.round(r.duration_s || 0), p: oneDecimal((r.processing_ms || 0) / 1000) }));
+  setText($("r-plain-text"), t(`plain_${level}`, {
+    r: r.rate_rounded, c: tri && tri.cutoff_bpm, age: state.ageMonths == null ? "" : ageShort(state.ageMonths) }));
+  show($("legend"), counted);
+  renderChecks(r);
   setupReplay(state.file);
   drawCharts(!reduceMotion.matches);
   updateResend();
   window.scrollTo({ top: 0 });
   $("r-heading").focus({ preventScroll: true });
+}
+
+/** The five checks the server runs before it gives a number; failed ones come from quality.reasons. */
+function renderChecks(r) {
+  const failed = new Set((r.quality && r.quality.reasons) || []);
+  const keys = [...CHECK_KEYS, ...[...failed].filter((k) => !CHECK_KEYS.includes(k))];
+  const list = $("checks-list");
+  list.replaceChildren();
+  let nFailed = 0;
+  for (const k of keys) {
+    const ok = !failed.has(k);
+    if (!ok) nFailed += 1;
+    const li = document.createElement("li");
+    li.className = "check";
+    li.dataset.ok = String(ok);
+    const ico = span("check-ico", "");
+    ico.setAttribute("aria-hidden", "true");
+    const label = CHECK_KEYS.includes(k) ? t(`check_${k}`) : (state.info.refusal_reasons || {})[k] || k;
+    li.append(ico, span("check-label", label), span("check-state", ok ? t("checkPass") : t("checkFail")));
+    list.append(li);
+  }
+  setText($("checks-sum"), nFailed ? t("checksSomeFailed", { f: nFailed, n: keys.length }) : t("checksAllPassed", { n: keys.length }));
+  $("checks").dataset.ok = String(nFailed === 0);
 }
 
 function drawCharts(animate = false) {
@@ -754,7 +814,9 @@ function renderSamples() {
     const head = document.createElement("span");
     head.className = "sample-head";
     head.append(span("sample-name", t(s.label)), span("sample-meta mono", t(s.meta)));
-    btn.append(svg, head, span("sample-tag", t("sampleTag")));
+    btn.setAttribute("aria-label", `${t(s.label)}, ${t(s.meta)}. ${t("sampleTag")}`);
+    btn.title = t("sampleTag");
+    btn.append(svg, head, span("sample-tag", t("samplesBadge")));
     btn.addEventListener("click", () => useSample(s.file));
     li.append(btn);
     list.append(li);

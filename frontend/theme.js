@@ -4,7 +4,7 @@ import { THEME_KEY } from "./config.js";
 import { t } from "./strings.js";
 
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
-const COLORS = { light: "#F4F4F1", dark: "#0E1013" };
+const COLORS = { light: "#F2F5F5", dark: "#0A1114" };
 
 function load() {
   try {

@@ -68,6 +68,11 @@ export function renderStrip(svg, opts) {
   const yv = (v) => mid - Math.max(-1, Math.min(1, Number(v) || 0)) * amp;
   let d = "";
   signal.forEach((v, i) => { d += `${i ? "L" : "M"}${x(i / fs).toFixed(1)} ${yv(v).toFixed(1)}`; });
+  if (opts.counted) {
+    const x0 = x(0).toFixed(1), x1 = x((signal.length - 1) / fs).toFixed(1);
+    const area = el("path", { d: `${d}L${x1} ${bottom}L${x0} ${bottom}Z`, class: "trace-area" }, svg);
+    if (opts.animate) { area.style.setProperty("--d", "700ms"); area.classList.add("reveal"); }
+  }
   const path = el("path", { d, class: opts.counted ? "trace" : "trace dim" }, svg);
   if (opts.animate) {
     path.style.setProperty("--len", `${Math.ceil(path.getTotalLength())}px`);

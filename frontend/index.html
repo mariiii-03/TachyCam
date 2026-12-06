@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self' blob:; img-src 'self' data: blob:; connect-src 'self'">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#F4F4F1">
+<meta name="theme-color" content="#F2F5F5">
 <meta name="description" content="Count a child's breaths from a 30-second chest video and apply the WHO IMCI fast-breathing cutoff. Research prototype.">
 <title>TachyCam</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -34,6 +34,14 @@
     </div>
   </div>
 </header>
+
+<nav class="flowbar" data-i18n-aria="flowLabel">
+  <ol class="flow" id="flow">
+    <li class="flow-step" id="flow-1" data-state="current"><span class="flow-n" aria-hidden="true">1</span><span class="flow-text"><span class="flow-label" data-i18n="flowAge"></span><span class="flow-sub" id="flow-1-sub"></span></span></li>
+    <li class="flow-step" id="flow-2" data-state="upcoming"><span class="flow-n" aria-hidden="true">2</span><span class="flow-text"><span class="flow-label" data-i18n="flowVideo"></span><span class="flow-sub" id="flow-2-sub"></span></span></li>
+    <li class="flow-step" id="flow-3" data-state="upcoming"><span class="flow-n" aria-hidden="true">3</span><span class="flow-text"><span class="flow-label" data-i18n="flowResult"></span><span class="flow-sub" id="flow-3-sub"></span></span></li>
+  </ol>
+</nav>
 
 <div class="notices">
   <p id="notice-offline" class="notice" role="status" hidden></p>
@@ -66,8 +74,10 @@
       </div>
       <p id="age-help" class="help" aria-live="polite"></p>
       <p id="age-error" class="field-error" hidden></p>
-      <p class="overline bands-cap" id="bands-cap" data-i18n="bandsCaption"></p>
-      <ul id="bands" class="bands" aria-labelledby="bands-cap"></ul>
+      <details class="bands-box" id="bands-box">
+        <summary class="bands-sum"><span id="bands-cap" data-i18n="bandsShowAll"></span><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <ul id="bands" class="bands" aria-labelledby="bands-cap"></ul>
+      </details>
       <div id="resend-box" class="resend" hidden>
         <button id="resend" class="btn btn-primary btn-block" type="button" data-i18n="resend"></button>
         <p class="help" data-i18n="resendNote"></p>
@@ -105,10 +115,12 @@
     <h2 id="h-result" class="sr-only" data-i18n="reportKicker"></h2>
 
     <div id="r-empty" class="guide">
-      <header class="guide-h">
-        <p class="overline" data-i18n="guideKicker"></p>
-        <h3 data-i18n="guideTitle"></h3>
+      <header class="welcome">
+        <p class="overline welcome-kicker" data-i18n="welcomeKicker"></p>
+        <h3 class="welcome-title" data-i18n="welcomeTitle"></h3>
+        <p class="welcome-lede" data-i18n="welcomeLede"></p>
       </header>
+      <p class="overline guide-cap" data-i18n="guideTitle"></p>
       <ol class="guide-steps">
         <li class="guide-step">
           <svg class="pict" viewBox="0 0 48 48" aria-hidden="true"><path d="M4 37h40"/><circle cx="11" cy="29" r="4.5"/><rect x="17.5" y="25" width="23" height="9" rx="4.5"/><path d="M24 19.5c2-1.6 4.4-1.6 6.4 0M21.5 14.5c3.4-2.8 8-2.8 11.4 0"/></svg>
@@ -127,6 +139,14 @@
           <h4 data-i18n="guide4Title"></h4><p data-i18n="guide4Text"></p>
         </li>
       </ol>
+      <section class="terms" aria-labelledby="terms-h">
+        <h4 id="terms-h" class="overline" data-i18n="termsTitle"></h4>
+        <dl class="terms-list">
+          <div><dt data-i18n="term1"></dt><dd data-i18n="term1Text"></dd></div>
+          <div><dt data-i18n="term2"></dt><dd data-i18n="term2Text"></dd></div>
+          <div><dt data-i18n="term3"></dt><dd data-i18n="term3Text"></dd></div>
+        </dl>
+      </section>
       <figure class="guide-preview">
         <div class="strip-wrap empty"><svg id="strip-empty" class="strip" role="img"></svg><p class="empty-text" data-i18n="emptySlip"></p></div>
       </figure>
@@ -213,6 +233,8 @@
         </figure>
       </div>
 
+      <p id="r-plain" class="plain"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4M12 16.8h.01"/></svg><span><strong data-i18n="plainLabel"></strong> <span id="r-plain-text"></span></span></p>
+
       <section id="manual" class="manual" aria-labelledby="h-manual" data-mode="idle" hidden>
         <header class="sec-h">
           <h4 id="h-manual" data-i18n="manualTitle"></h4>
@@ -253,6 +275,20 @@
         </div>
         <div class="strip-wrap" id="strip-wrap"><svg id="strip" class="strip" role="img"></svg></div>
         <p id="strip-caption" class="caption"></p>
+        <ul id="legend" class="legend" aria-hidden="true">
+          <li><span class="sw sw-trace"></span><span data-i18n="legendTrace"></span></li>
+          <li><span class="sw sw-tick"></span><span data-i18n="legendBreath"></span></li>
+          <li><span class="sw sw-fifth"></span><span data-i18n="legendFifth"></span></li>
+        </ul>
+      </section>
+
+      <section class="checks" id="checks" aria-labelledby="h-checks">
+        <header class="sec-h">
+          <h4 id="h-checks" data-i18n="checksTitle"></h4>
+          <p id="checks-sum" class="checks-sum"></p>
+        </header>
+        <ul id="checks-list" class="checks-list"></ul>
+        <p class="help" data-i18n="checksNote"></p>
       </section>
 
       <footer class="report-foot">

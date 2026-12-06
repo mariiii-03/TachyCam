@@ -319,7 +319,7 @@ try {
   await mocked("j. dark theme switch is applied and remembered", DESKTOP, (r) => r.fulfill(json(200, real["fast-52"])), async (page) => {
     await page.click("#theme-btn");
     const bg = await page.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.body).backgroundColor]);
-    assert(bg[0] === "dark" && bg[1] === "rgb(14, 16, 19)", `theme ${bg}`);
+    assert(bg[0] === "dark" && bg[1] === "rgb(10, 17, 20)", `theme ${bg}`);
     await page.reload();
     await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
     await upload(page, clip52, 8, "m");
