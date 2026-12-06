@@ -9,10 +9,13 @@
 """
 from __future__ import annotations
 
+import functools
 import os
+import pathlib
 import shutil
 import subprocess
 import tempfile
+import threading
 from dataclasses import dataclass
 
 import cv2
@@ -34,18 +37,49 @@ class MotionSignals:
         return self.flow.shape[1] / self.fs
 
 
+_ffmpeg_lock = threading.Lock()
+
+
+@functools.cache
+def _find_ffmpeg() -> str | None:
+    exe = shutil.which("ffmpeg")
+    if exe:
+        return exe
+    try:  # hosts without ffmpeg (e.g. Vercel): the static binary shipped in the imageio-ffmpeg wheel
+        import imageio_ffmpeg
+    except ImportError:
+        return None
+    found = sorted((pathlib.Path(imageio_ffmpeg.__file__).parent / "binaries").glob("ffmpeg*"))
+    if not found:
+        return None
+    exe = str(found[0])
+    if not os.access(exe, os.X_OK):  # a deployment bundle can drop the executable bit; temp is writable
+        copy = os.path.join(tempfile.gettempdir(), "tachycam-ffmpeg")
+        shutil.copyfile(exe, copy)
+        os.chmod(copy, 0o755)
+        exe = copy
+    return exe
+
+
+def ffmpeg_exe() -> str | None:
+    """Path of the ffmpeg program: the system one first, else the bundled one."""
+    with _ffmpeg_lock:
+        return _find_ffmpeg()
+
+
 def ffmpeg_available() -> bool:
-    return shutil.which("ffmpeg") is not None
+    return ffmpeg_exe() is not None
 
 
 def normalize_video(path: str, cfg: dict) -> str:
     """Return a path to a constant-fps, downscaled, silent copy (or `path` if ffmpeg is missing)."""
     v = cfg["video"]
-    if not ffmpeg_available():
+    exe = ffmpeg_exe()
+    if exe is None:
         return path
     fd, out = tempfile.mkstemp(suffix=".mp4", prefix="tachycam-")
     os.close(fd)
-    cmd = ["ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-i", path,
+    cmd = [exe, "-nostdin", "-y", "-loglevel", "error", "-i", path,
            "-t", str(v["max_seconds"]), "-vf", f"fps={v['fps']},scale={v['width']}:-2", "-an", out]
     try:  # argument list, no shell: safe with any file name
         subprocess.run(cmd, check=True, capture_output=True, timeout=v["ffmpeg_timeout_s"])
