@@ -3,7 +3,7 @@ import { DEFAULT_RETRY_S, FALLBACK_INFO, MAX_AUTO_RETRIES, RECORD_SECONDS, SAMPL
 import { applyStrings, t } from "./strings.js";
 import { analyze, detailText, getJSON } from "./api.js";
 import { renderIcon, renderRuler, renderStrip } from "./chart.js";
-import { cameraErrorKey, cameraProblem, openCamera, pickRecorderType, stopStream } from "./capture.js";
+import { cameraErrorKey, cameraProblem, makeRecorder, openCamera, pickRecorderType, stopStream } from "./capture.js";
 
 const $ = (id) => document.getElementById(id);
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -239,7 +239,7 @@ function startRec() {
   if (!cam) return;
   const mime = pickRecorderType();
   try {
-    cam.rec = mime ? new MediaRecorder(cam.stream, { mimeType: mime }) : new MediaRecorder(cam.stream);
+    cam.rec = makeRecorder(cam.stream, mime);
   } catch {
     videoError(t("cam_norecorder"));
     return;
