@@ -26,9 +26,10 @@ export const FALLBACK_INFO = {
 // MIME types the server maps to a video container when the file name has no extension.
 export const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime", "video/x-matroska", "video/x-msvideo", "video/3gpp"];
 
-// Recording bitrate: 30 s at 600 kbit/s is about 2.3 MB, under Vercel's 4 MB upload cap and
-// quick on slow connections. Analysis uses 160 px wide frames, so this loses nothing.
-export const RECORD_BITS_PER_SECOND = 600000;
+// Browsers record at about 2.5 Mbit/s by default. When the server's upload cap is smaller than a
+// 30 s clip at that rate (Vercel: 4 MB), recording drops to the bitrate that fills 85% of the cap.
+// Lower bitrates make short clips (under about 20 s) fail the quality gate more often.
+export const DEFAULT_RECORDER_BPS = 2500000;
 // MediaRecorder formats, in order of preference.
 export const RECORDER_TYPES = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
 

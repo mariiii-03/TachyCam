@@ -1,5 +1,5 @@
 // Camera and MediaRecorder helpers.
-import { RECORDER_TYPES, RECORD_BITS_PER_SECOND } from "./config.js";
+import { DEFAULT_RECORDER_BPS, RECORDER_TYPES, RECORD_SECONDS } from "./config.js";
 
 /** Why the camera cannot work here (a strings.js key), or null. */
 export function cameraProblem() {
@@ -18,10 +18,17 @@ export function openCamera() {
   });
 }
 
-/** Recorder with a capped bitrate, so a 30 s clip stays small (see RECORD_BITS_PER_SECOND). */
-export function makeRecorder(stream, mime) {
-  const opts = { videoBitsPerSecond: RECORD_BITS_PER_SECOND };
+/** Bitrate that keeps a full recording within the server's upload cap, or 0 for the browser default. */
+export function recorderBitrate(maxUploadMb) {
+  const fit = Math.floor((0.85 * maxUploadMb * 1048576 * 8) / RECORD_SECONDS);
+  return fit < DEFAULT_RECORDER_BPS ? fit : 0;
+}
+
+export function makeRecorder(stream, mime, maxUploadMb) {
+  const opts = {};
   if (mime) opts.mimeType = mime;
+  const bps = recorderBitrate(maxUploadMb);
+  if (bps) opts.videoBitsPerSecond = bps;
   return new MediaRecorder(stream, opts);
 }
 

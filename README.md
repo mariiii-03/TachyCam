@@ -153,6 +153,13 @@ Environment variables:
 - `TACHYCAM_CONFIG=configs/tuned.yaml`, after tuning on real data.
 - `TACHYCAM_CORS_ORIGINS=<frontend origin>`, if the frontend is hosted elsewhere.
 
+**Vercel** also works: `pyproject.toml` sets the entrypoint (`[tool.vercel]`), and the
+`imageio-ffmpeg` package supplies ffmpeg, which Vercel lacks. Vercel caps request bodies at
+4.5 MB, so on Vercel the upload limit is 4 MB. The app then records at about 0.95 Mbit/s so a
+full 30 s recording fits. In synthetic tests, full 30 s recordings at that rate were read
+correctly, while recordings of about 12 s or less were sometimes refused, so record the full
+30 s. Gallery videos over 4 MB are rejected.
+
 ## Repository layout
 ```
 tachycam/        engine (video, respiration, triage, pipeline), CLI, API, dataset + evaluation logic

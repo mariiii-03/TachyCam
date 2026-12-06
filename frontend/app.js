@@ -239,7 +239,7 @@ function startRec() {
   if (!cam) return;
   const mime = pickRecorderType();
   try {
-    cam.rec = makeRecorder(cam.stream, mime);
+    cam.rec = makeRecorder(cam.stream, mime, state.info.max_upload_mb);
   } catch {
     videoError(t("cam_norecorder"));
     return;
