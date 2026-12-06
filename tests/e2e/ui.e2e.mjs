@@ -50,6 +50,9 @@ try {
   const clip36 = synth("bpm36", ["--bpm", "36"]);
   const clip52 = synth("bpm52", ["--bpm", "52"]);
   const still = synth("still", ["--bpm", "30", "--amp-px", "0"]);
+  // the synth clips are MPEG-4 Part 2, which browsers cannot play; phones record H.264 like this copy
+  const clip36h264 = path.join(tmp, "bpm36-h264.mp4");
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-i", clip36, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", clip36h264], { timeout: 120000 });
   const y4m = path.join(tmp, "bpm36.y4m");
   execFileSync("ffmpeg", ["-v", "error", "-y", "-i", clip36, "-pix_fmt", "yuv420p", y4m], { timeout: 120000 });
 
@@ -153,6 +156,50 @@ try {
       });
       await page.click("#new-btn");
     }
+
+    // ---- g. replay: the clip plays next to its breath marks, and tapping the trace seeks ----
+    await check("g. replay is hidden when the browser cannot play the file", async () => {
+      await upload(page, clip36, 8, "m");
+      await waitResult(page);
+      await page.waitForSelector("#replay-btn", { state: "hidden", timeout: 5000 });
+      assert(await level(page) === "notfast", "result missing");
+    });
+    await page.click("#new-btn");
+    await check("g. replay moves the playhead over the breath marks", async () => {
+      await upload(page, clip36h264, 8, "m");
+      await waitResult(page);
+      assert(await level(page) === "notfast", `level ${await level(page)}`);
+      await page.click("#replay-btn");
+      await page.waitForFunction(() => document.getElementById("replay").currentTime > 1.5, null, { timeout: 15000 });
+      const passed = await page.locator("#strip .breath-tick.passed").count();
+      assert(passed >= 1, `no breath marks passed (${passed})`);
+      assert((await text(page, "#replay-count")).startsWith("Breath "), "no breath counter");
+      await shot(page, "replay-mobile");
+      await page.click("#replay-btn");
+      const box = await page.locator("#strip").boundingBox();
+      await page.locator("#strip").click({ position: { x: box.width * 0.9, y: box.height / 2 } });
+      await page.waitForFunction(() => document.getElementById("replay").currentTime > 12, null, { timeout: 5000 });
+      const after = await page.locator("#strip .breath-tick.passed").count();
+      assert(after > passed, `seek did not pass more marks (${after} <= ${passed})`);
+    });
+    await page.click("#new-btn");
+
+    // ---- h. change age: the same clip is analysed again with the new age ----
+    await check("h. change age re-sends the same video", async () => {
+      await upload(page, clip36, 8, "m");
+      await waitResult(page);
+      await page.click("#change-age");
+      await page.waitForSelector("#age:visible");
+      await page.fill("#age", "14");
+      await page.waitForSelector("#resend-box:not([hidden])");
+      const resp = page.waitForResponse((r) => r.url().endsWith("/api/analyze"), { timeout: 60000 });
+      await page.click("#resend");
+      await resp;
+      await waitResult(page);
+      assert(await level(page) === "notfast", `level ${await level(page)}`);
+      assert((await text(page, "#r-cutoff")).includes("40"), `cutoff not 40: ${await text(page, "#r-cutoff")}`);
+      assert((await text(page, "#r-context")).includes("14 months"), "context age not updated");
+    });
     await ctx.close();
   }
 
@@ -175,7 +222,9 @@ try {
     await page.fill("#age", "14");
     await page.setInputFiles("#file", clip36);
     await waitResult(page);
-    const all = await page.evaluate(() => document.body.innerText + document.body.outerHTML);
+    // chart geometry (path data, coordinates) is drawing, not data: leave it out of the search
+    const all = await page.evaluate(() => document.body.innerText + document.body.outerHTML
+      .replace(/\s(d|x|y|x1|x2|y1|y2|cx|cy|r|rx|width|height|viewBox|transform|style)="[^"]*"/g, ""));
     assert(!all.includes("77.7") && !all.includes("41.6"), "raw or decimal rate shown");
     assert((await text(page, "#r-rate")) === "42", "rate_rounded not shown");
   });
@@ -244,6 +293,48 @@ try {
     await shot(page, "error-desktop");
   });
 
+  // ---- i. manual count on RECOUNT (fake clock: no 60 s wait) ----
+  await mocked("i. manual 60 s count shows the count next to the cutoff", MOBILE, (r) => r.fulfill(json(200, real["recount"])), async (page) => {
+    await upload(page, still, 8, "m");
+    await waitResult(page);
+    assert(await page.isVisible("#manual"), "manual tool hidden on recount");
+    await page.click("#manual-start");
+    await page.waitForSelector("#manual-run:not([hidden])");
+    for (let i = 0; i < 7; i++) await page.locator("#manual-tap").tap();
+    assert((await text(page, "#manual-count")) === "7", `count ${await text(page, "#manual-count")}`);
+    await shot(page, "manual-running-mobile");
+    await page.clock.fastForward(61000);
+    await page.waitForSelector("#manual-result:not([hidden])");
+    assert((await text(page, "#manual-total")) === "7 breaths in 60 seconds", `total ${await text(page, "#manual-total")}`);
+    assert((await text(page, "#manual-cutoff")).includes("50"), "cutoff missing");
+    await shot(page, "manual-done-mobile");
+  }, (page) => page.clock.install());
+  await mocked("i. manual count is not offered for a counted result", MOBILE, (r) => r.fulfill(json(200, real["notfast-36"])), async (page) => {
+    await upload(page, clip36, 8, "m");
+    await waitResult(page);
+    assert(!(await page.isVisible("#manual")), "manual tool shown on a counted result");
+  });
+
+  // ---- j. theme and print ----
+  await mocked("j. dark theme switch is applied and remembered", DESKTOP, (r) => r.fulfill(json(200, real["fast-52"])), async (page) => {
+    await page.click("#theme-btn");
+    const bg = await page.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.body).backgroundColor]);
+    assert(bg[0] === "dark" && bg[1] === "rgb(14, 16, 19)", `theme ${bg}`);
+    await page.reload();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+    await upload(page, clip52, 8, "m");
+    await waitResult(page);
+    await shot(page, "result-fast-52-dark-desktop");
+  });
+  await mocked("j. print shows the report without the controls", DESKTOP, (r) => r.fulfill(json(200, real["notfast-36"])), async (page) => {
+    await upload(page, clip36, 8, "m");
+    await waitResult(page);
+    await page.emulateMedia({ media: "print" });
+    assert(!(await page.isVisible("#setup")) && !(await page.isVisible("#new-btn")), "controls visible in print");
+    assert(await page.isVisible("#r-rate") && await page.isVisible("#disclaimer"), "report or disclaimer missing in print");
+    await shot(page, "print-desktop");
+  });
+
   // ---- d. recording with the fake camera ----
   for (const [label, opts] of [["mobile", MOBILE], ["desktop", DESKTOP]]) {
     await check(`d. recording (${label})`, async () => {
@@ -253,8 +344,12 @@ try {
       await page.waitForSelector("#viewfinder:not([hidden])");
       await page.waitForFunction(() => document.getElementById("preview").readyState >= 2, null, { timeout: 10000 });
       assert((await text(page, "#frame-text")).toLowerCase().includes("chest fills this box"), "framing text");
+      await page.waitForFunction(() => document.getElementById("live-light").dataset.state !== "wait", null, { timeout: 5000 });
+      assert((await text(page, "#live-light")).length > 0 && (await text(page, "#live-steady")).length > 0, "live checks empty");
       await shot(page, `camera-live-${label}`);
       await page.click("#rec-btn");
+      await page.waitForSelector("#leadin:not([hidden])", { timeout: 2000 });
+      await page.waitForSelector("#rec-btn.is-recording", { timeout: 6000 });
       await sleep(2000);
       const left = Number(await text(page, "#count-digits"));
       assert(await page.isVisible("#countdown") && left < 30 && left >= 26, `countdown ${left}`);
@@ -285,7 +380,7 @@ try {
   await check("e. keyboard flow with visible focus", async () => {
     const { ctx, page } = await open(DESKTOP);
     const seen = [];
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 10; i++) {
       await page.keyboard.press("Tab");
       const f = await page.evaluate(() => {
         const a = document.activeElement, s = getComputedStyle(a);

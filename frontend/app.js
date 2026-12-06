@@ -1,24 +1,37 @@
-// TachyCam frontend: age -> video (record or upload) -> result. Talks only to the API in docs/API.md.
-import { DEFAULT_RETRY_S, FALLBACK_INFO, MAX_AUTO_RETRIES, RECORD_SECONDS, SAMPLES, VIDEO_TYPES } from "./config.js";
+// TachyCam frontend: age -> video (record, upload or sample) -> report.
+// Talks only to the API in docs/API.md. Views: setup | camera | progress | error | report.
+import { DEFAULT_RETRY_S, FALLBACK_INFO, LEADIN_SECONDS, MAX_AUTO_RETRIES, RECORD_SECONDS, SAMPLES, VIDEO_TYPES } from "./config.js";
 import { applyStrings, t } from "./strings.js";
 import { analyze, detailText, getJSON } from "./api.js";
-import { renderIcon, renderRuler, renderStrip } from "./chart.js";
+import { renderIcon, renderRuler, renderSpark, renderStrip, setPlayhead } from "./chart.js";
 import { cameraErrorKey, cameraProblem, makeRecorder, openCamera, pickRecorderType, stopStream } from "./capture.js";
+import { startLiveCheck } from "./live.js";
+import { createManualCount } from "./manual.js";
+import { initTheme } from "./theme.js";
 
 const $ = (id) => document.getElementById(id);
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const wide = window.matchMedia("(min-width: 1024px)");
+const SVG_NS = "http://www.w3.org/2000/svg";
+const PANELS = { setup: "r-empty", camera: "camera", progress: "r-progress", error: "r-error", report: "r-result" };
 
 const state = {
   info: FALLBACK_INFO,
   infoOk: false,
-  file: null,          // last video sent (kept in memory only, for "change age")
+  view: "setup",
+  file: null,          // last video sent (kept in memory only, for "change age" and replay)
+  source: "uploaded",  // recorded | uploaded | sample
   ageMonths: null,
   xhr: null,
   retries: 0,
   timers: [],
   result: null,
-  cam: null,           // { stream, rec, chunks, t0, seconds, mime, discard, raf, stopTimer, tick }
+  cam: null,
+  replayUrl: null,
+  replayRaf: 0,
+  chartW: 0,
 };
+let manual;
 
 // ---------- small helpers ----------
 function show(el, on = true) { el.hidden = !on; }
@@ -27,8 +40,23 @@ function clearTimers() { for (const id of state.timers) { clearTimeout(id); clea
 function later(fn, ms) { state.timers.push(setTimeout(fn, ms)); }
 function every(fn, ms) { state.timers.push(setInterval(fn, ms)); }
 function oneDecimal(n) { return (Math.round(n * 10) / 10).toString(); }
+function span(cls, s) { const e = document.createElement("span"); e.className = cls; e.textContent = s; return e; }
+function vibrate(p) { try { if ("vibrate" in navigator) navigator.vibrate(p); } catch { /* not supported */ } }
+
+function setView(v) {
+  state.view = v;
+  document.body.dataset.view = v;
+  for (const [name, id] of Object.entries(PANELS)) show($(id), name === v);
+  $("setup").inert = v === "camera" || v === "progress";
+  show($("back-result"), v === "setup" && Boolean(state.result));
+}
 
 function setDisclaimer(text) { setText($("disclaimer"), text); }
+
+function setStatus(kind) { // checking | ok | warn | down
+  $("server-status").dataset.status = kind;
+  setText($("server-status-text"), t({ checking: "statusChecking", ok: "statusOk", warn: "statusWarn", down: "statusDown" }[kind]));
+}
 
 // ---------- server info ----------
 async function loadInfo() {
@@ -43,7 +71,9 @@ async function loadInfo() {
     setDisclaimer(t("disclaimerFallback"));
     setText($("notice-offline"), t("serverUnreachable"));
     show($("notice-offline"));
+    setStatus("down");
   }
+  setUploadSub();
   renderBands();
   updateAgeHelp();
 }
@@ -54,8 +84,18 @@ async function loadHealth() {
     if (h && h.ffmpeg === false) {
       setText($("notice-ffmpeg"), t("ffmpegMissing"));
       show($("notice-ffmpeg"));
+      setStatus("warn");
+    } else if ($("server-status").dataset.status !== "down") {
+      setStatus("ok");
     }
-  } catch { /* an unreachable server is reported by loadInfo */ }
+  } catch {
+    setStatus("down");
+  }
+}
+
+function setUploadSub() {
+  const i = state.info;
+  setText($("upload-sub"), t("uploadSub", { mb: i.max_upload_mb, min: i.min_seconds, max: i.max_seconds }));
 }
 
 // ---------- step 1: age ----------
@@ -82,18 +122,17 @@ function bandRange(b) {
 }
 
 function renderBands(activeMonths = null) {
-  const body = $("bands");
-  body.replaceChildren();
+  const list = $("bands");
+  list.replaceChildren();
   const active = activeMonths == null ? null : bandFor(activeMonths);
   for (const b of state.info.imci_bands) {
-    const tr = document.createElement("tr");
+    const li = document.createElement("li");
+    li.className = "band";
     const on = active === b;
-    if (on) tr.setAttribute("aria-current", "true");
-    const a = document.createElement("td"); a.textContent = bandRange(b);
-    const c = document.createElement("td"); c.className = "mono-nums"; c.textContent = t("perMin", { c: b.cutoff_bpm });
-    const m = document.createElement("td"); m.className = "applies"; m.textContent = on ? t("applies") : "";
-    tr.append(a, c, m);
-    body.append(tr);
+    if (on) li.setAttribute("aria-current", "true");
+    li.append(span("band-range", bandRange(b)), span("band-cut mono", t("perMin", { c: b.cutoff_bpm })));
+    if (on) li.append(span("band-tag", t("applies")));
+    list.append(li);
   }
 }
 
@@ -103,7 +142,7 @@ function updateAgeHelp() {
   $("age").setAttribute("aria-invalid", age.error ? "true" : "false");
   show(err, Boolean(age.error));
   setText(err, age.error || "");
-  if (age.error) { setText(help, ""); renderBands(); return; }
+  if (age.error) { setText(help, ""); renderBands(); updateResend(); return; }
   if (age.months == null) { setText(help, t("ageOptional")); renderBands(); updateResend(); return; }
   const months = unitIsYears() ? t("ageMonths", { m: oneDecimal(age.months) }) : "";
   const b = bandFor(age.months);
@@ -112,10 +151,23 @@ function updateAgeHelp() {
   updateResend();
 }
 
+function stepAge(dir) {
+  const input = $("age");
+  const cur = Number(input.value);
+  const base = Number.isFinite(cur) && input.value.trim() !== "" ? cur : 0;
+  input.value = String(Math.max(0, Math.round((base + dir) * 10) / 10));
+  updateAgeHelp();
+}
+
 function updateResend() {
   const age = readAge();
   const changed = !age.error && age.months !== state.ageMonths;
   show($("resend-box"), Boolean(state.file && state.result && changed && !state.xhr));
+}
+
+function ageText(months) {
+  if (months == null) return t("ctxNoAge");
+  return t("ctxAge", { a: months < 24 ? t("ageMonthsShort", { m: oneDecimal(months) }) : t("ageYearsShort", { y: oneDecimal(months / 12) }) });
 }
 
 // ---------- step 2: video ----------
@@ -169,35 +221,86 @@ async function checkFile(file, { probe = true } = {}) {
 async function submit(file, opts = {}) {
   videoError("");
   const age = readAge();
-  if (age.error) { updateAgeHelp(); $("age").focus(); return; }
+  if (age.error) {
+    updateAgeHelp();
+    setView("setup");
+    $("age").focus();
+    return;
+  }
   const problem = await checkFile(file, opts);
-  if (problem) { videoError(problem); return; }
+  if (problem) {
+    videoError(problem);
+    if (state.view !== "report") setView("setup");
+    return;
+  }
   state.file = file;
+  if (opts.source) state.source = opts.source;
   state.ageMonths = age.months;
   state.retries = 0;
   send();
 }
 
 // ---------- camera ----------
-function camUi(mode) { // "off" | "ready" | "recording"
+function camUi(mode) { // "off" | "ready" | "leadin" | "recording"
   const on = mode !== "off";
   show($("viewfinder"), on);
   show($("rec-controls"), on);
-  show($("cam-open"), !on);
-  show($("countdown"), on);
+  show($("countdown"), mode === "ready" || mode === "recording");
+  show($("leadin"), mode === "leadin");
+  show($("rec-badge"), mode === "recording");
   const btn = $("rec-btn");
   btn.classList.toggle("is-recording", mode === "recording");
-  setText($("rec-label"), mode === "recording" ? t("recStop") : t("recStart"));
-  btn.setAttribute("aria-label", mode === "recording" ? t("recStopAria") : t("recStartAria", { s: RECORD_SECONDS }));
-  setText($("rec-status"), mode === "ready" ? t("recReady", { s: RECORD_SECONDS })
-    : mode === "recording" ? t("recOn", { min: state.info.min_seconds }) : "");
-  if (mode !== "recording") setSweep(0, RECORD_SECONDS);
+  btn.classList.toggle("is-leadin", mode === "leadin");
+  setText($("rec-label"), mode === "recording" ? t("recStop") : mode === "leadin" ? t("recCancelStart") : t("recStart"));
+  btn.setAttribute("aria-label", mode === "recording" ? t("recStopAria")
+    : mode === "leadin" ? t("recCancelAria") : t("recStartAria", { s: RECORD_SECONDS }));
+  setText($("cam-hint"), mode === "ready" ? t("recReady", { s: RECORD_SECONDS })
+    : mode === "leadin" ? t("recLeadIn") : mode === "recording" ? t("recOn", { min: state.info.min_seconds }) : "");
+  if (mode !== "recording") { setSweep(0, RECORD_SECONDS); setRecTime(0); }
 }
 
 function setSweep(elapsed, total) {
   const left = Math.max(0, total - elapsed);
+  const f = Math.min(1, elapsed / total);
   setText($("count-digits"), String(Math.ceil(left - 1e-6)));
-  $("sweep-arc").style.strokeDashoffset = String(100 - Math.min(100, (elapsed / total) * 100));
+  $("sweep-arc").style.strokeDashoffset = String(100 - f * 100);
+  $("cam-progress-bar").style.transform = `scaleX(${f.toFixed(4)})`;
+}
+
+/** Fit the framing guide to the picture actually shown (object-fit: contain leaves bars). */
+function fitOverlay() {
+  const v = $("preview"), box = $("vf-fit");
+  const W = v.clientWidth, H = v.clientHeight, vw = v.videoWidth, vh = v.videoHeight;
+  const s = W && H && vw && vh ? Math.min(W / vw, H / vh) : 0;
+  const w = s ? vw * s : W, h = s ? vh * s : H;
+  box.style.left = `${Math.round((W - w) / 2)}px`;
+  box.style.top = `${Math.round((H - h) / 2)}px`;
+  box.style.width = `${Math.round(w)}px`;
+  box.style.height = `${Math.round(h)}px`;
+}
+
+function setRecTime(s) {
+  const sec = Math.floor(s);
+  setText($("rec-time"), `0:${String(sec).padStart(2, "0")}`);
+}
+
+function renderLive({ steady, light }) {
+  const put = (id, st, okKey, badKey) => {
+    const li = $(id);
+    li.dataset.state = st == null ? "wait" : st === "ok" ? "ok" : "warn";
+    setText(li.querySelector(".chip-text"), st == null ? t("liveWait") : st === "ok" ? t(okKey) : t(badKey));
+  };
+  put("live-steady", steady, "liveSteady", "liveShaky");
+  put("live-light", light, "liveLight", "liveDark");
+}
+
+async function keepAwake(cam) {
+  try {
+    if (!("wakeLock" in navigator)) return;
+    const lock = await navigator.wakeLock.request("screen");
+    if (state.cam === cam) cam.wake = lock;
+    else lock.release().catch(() => {});
+  } catch { /* not allowed here: the screen may dim, recording still works */ }
 }
 
 async function openCam() {
@@ -211,27 +314,58 @@ async function openCam() {
     videoError(t(cameraErrorKey(e)));
     return;
   }
-  state.cam = { stream, rec: null, chunks: [], t0: 0, seconds: 0, mime: "", discard: false, raf: 0, stopTimer: 0, tick: 0 };
+  const cam = { stream, rec: null, chunks: [], t0: 0, seconds: 0, mime: "", discard: false,
+    raf: 0, stopTimer: 0, tick: 0, leadTimer: 0, leadTick: 0, stopLive: null, wake: null, from: state.view };
+  state.cam = cam;
   $("preview").srcObject = stream;
+  setView("camera");
   camUi("ready");
+  fitOverlay();
+  cam.stopLive = startLiveCheck($("preview"), renderLive);
+  keepAwake(cam);
   $("rec-btn").focus();
 }
 
-function closeCam() {
+function closeCam({ back = true } = {}) {
   const cam = state.cam;
   if (!cam) return;
   if (cam.rec && cam.rec.state === "recording") { cam.discard = true; cam.rec.stop(); }
   endTimers(cam);
+  if (cam.stopLive) cam.stopLive();
+  if (cam.wake) cam.wake.release().catch(() => {});
   stopStream(cam.stream);
   $("preview").srcObject = null;
   state.cam = null;
   camUi("off");
+  if (back && state.view === "camera") setView(cam.from === "report" && state.result ? "report" : "setup");
 }
 
 function endTimers(cam) {
   cancelAnimationFrame(cam.raf);
   clearTimeout(cam.stopTimer);
   clearInterval(cam.tick);
+  clearTimeout(cam.leadTimer);
+  clearInterval(cam.leadTick);
+  cam.leadTimer = 0;
+}
+
+function startLeadIn() {
+  const cam = state.cam;
+  if (!cam) return;
+  let n = LEADIN_SECONDS;
+  camUi("leadin");
+  setText($("leadin"), String(n));
+  cam.leadTick = setInterval(() => { n -= 1; if (n > 0) setText($("leadin"), String(n)); }, 1000);
+  cam.leadTimer = setTimeout(() => { clearInterval(cam.leadTick); cam.leadTimer = 0; startRec(); }, LEADIN_SECONDS * 1000);
+}
+
+function cancelLeadIn() {
+  const cam = state.cam;
+  if (!cam) return;
+  clearTimeout(cam.leadTimer);
+  clearInterval(cam.leadTick);
+  cam.leadTimer = 0;
+  camUi("ready");
 }
 
 function startRec() {
@@ -241,6 +375,7 @@ function startRec() {
   try {
     cam.rec = makeRecorder(cam.stream, mime, state.info.max_upload_mb);
   } catch {
+    closeCam();
     videoError(t("cam_norecorder"));
     return;
   }
@@ -251,14 +386,18 @@ function startRec() {
   cam.rec.start(1000);
   cam.t0 = performance.now();
   camUi("recording");
+  vibrate(30);
   cam.stopTimer = setTimeout(stopRec, RECORD_SECONDS * 1000);
-  const frame = () => {
+  const update = () => {
     const s = (performance.now() - cam.t0) / 1000;
     setSweep(s, RECORD_SECONDS);
-    cam.raf = requestAnimationFrame(frame);
+    setRecTime(s);
   };
-  if (reduceMotion.matches) cam.tick = setInterval(() => setSweep(Math.floor((performance.now() - cam.t0) / 1000), RECORD_SECONDS), 250);
-  else cam.raf = requestAnimationFrame(frame);
+  if (reduceMotion.matches) cam.tick = setInterval(update, 250);
+  else {
+    const frame = () => { update(); cam.raf = requestAnimationFrame(frame); };
+    cam.raf = requestAnimationFrame(frame);
+  }
 }
 
 function stopRec() {
@@ -266,6 +405,7 @@ function stopRec() {
   if (!cam || !cam.rec || cam.rec.state !== "recording") return;
   cam.seconds = Math.min(RECORD_SECONDS, (performance.now() - cam.t0) / 1000);
   endTimers(cam);
+  vibrate([60, 50, 60]);
   cam.rec.stop();
 }
 
@@ -274,25 +414,28 @@ function onRecStop(cam) {
   const base = cam.mime.split(";")[0].trim() || "video/webm";
   const ext = base === "video/mp4" ? ".mp4" : ".webm";
   const blob = new Blob(cam.chunks, { type: base });
-  closeCam();
+  closeCam({ back: false });
   if (cam.seconds < state.info.min_seconds) {
+    setView("setup");
     videoError(t("recTooShort", { s: Math.floor(cam.seconds), min: state.info.min_seconds }));
     $("cam-open").focus();
     return;
   }
-  submit(new File([blob], `recording${ext}`, { type: base }), { probe: false });
+  submit(new File([blob], `recording${ext}`, { type: base }), { probe: false, source: "recorded" });
 }
 
-// ---------- step 3: send and show ----------
-function panel(name) { // "empty" | "progress" | "error" | "result"
-  for (const p of ["empty", "progress", "error", "result"]) show($(`r-${p}`), p === name);
-  document.body.dataset.state = name;
+// ---------- sending ----------
+function setPhase(phase) { // upload | analyse
+  $("ph-upload").dataset.state = phase === "upload" ? "active" : "done";
+  $("ph-analyse").dataset.state = phase === "analyse" ? "active" : "pending";
 }
 
 function send() {
   clearTimers();
-  panel("progress");
+  teardownReplay();
+  setView("progress");
   show($("resend-box"), false);
+  setPhase("upload");
   setText($("progress-text"), t("uploading", { pct: 0 }));
   $("progress-bar").value = 0;
   setText($("elapsed"), "");
@@ -306,6 +449,7 @@ function send() {
     uploaded: () => {
       if (!state.xhr || state.xhr.analysing) return;
       state.xhr.analysing = true;
+      setPhase("analyse");
       $("progress-bar").removeAttribute("value"); // indeterminate while the server analyses
       setText($("progress-text"), t("analysing"));
       const t0 = performance.now();
@@ -323,7 +467,9 @@ function cancel() {
   state.xhr = null;
   clearTimers();
   if (xhr) xhr.abort();
-  panel("empty");
+  state.result = null;
+  setView("setup");
+  drawEmpty();
   setText($("rec-status"), t("cancelled"));
   $("upload-btn").focus();
 }
@@ -350,7 +496,7 @@ function scheduleRetry(seconds, detail) {
 }
 
 function showError(message, { retry = false, label = t("tryAgain") } = {}) {
-  panel("error");
+  setView("error");
   setText($("error-text"), message);
   setText($("retry-text"), "");
   const btn = $("retry-now");
@@ -358,22 +504,28 @@ function showError(message, { retry = false, label = t("tryAgain") } = {}) {
   show(btn, retry && Boolean(state.file));
 }
 
+// ---------- report ----------
 function levelOf(r) {
   if (!r.accepted || (r.triage && r.triage.level === "RECOUNT")) return "recount";
   if (!r.triage) return "none";
   return { FAST_BREATHING: "fast", NOT_FAST: "notfast", OUT_OF_SCOPE: "out" }[r.triage.level] || "none";
 }
 
+function isCounted(r) { return Boolean(r) && levelOf(r) !== "recount" && Number.isInteger(r.rate_rounded); }
+
 function showResult(r) {
   state.result = r;
   if (!state.infoOk && r.disclaimer) setDisclaimer(r.disclaimer);
   const level = levelOf(r);
-  const counted = level !== "recount" && Number.isInteger(r.rate_rounded);
-  panel("result");
+  const counted = isCounted(r);
+  setView("report");
   $("r-result").dataset.level = level;
   $("verdict").dataset.level = level;
   renderIcon($("verdict-icon"), level);
   setText($("r-heading"), t(`level_${level}`));
+  const when = new Date();
+  setText($("r-context"), `${ageText(state.ageMonths)} · ${when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
+  setText($("print-head"), `${t("printTitle")} · ${when.toLocaleDateString()} ${when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
 
   show($("r-reading"), counted);
   setText($("r-rate"), counted ? String(r.rate_rounded) : "");
@@ -399,20 +551,26 @@ function showResult(r) {
   setText($("r-manual"), level === "recount" ? t("countManually") : "");
   show($("r-manual"), level === "recount");
   show($("ruler-fig"), counted);
-  setText($("r-meta"), t("meta", { d: Math.round(r.duration_s || 0), p: oneDecimal((r.processing_ms || 0) / 1000) }));
+  const band = state.ageMonths == null ? null : bandFor(state.ageMonths);
+  manual.show(level === "recount", band ? band.cutoff_bpm : null);
+  const src = { recorded: "srcRecorded", uploaded: "srcUploaded", sample: "srcSample" }[state.source] || "srcUploaded";
+  setText($("r-meta"), t("meta", { src: t(src), d: Math.round(r.duration_s || 0), p: oneDecimal((r.processing_ms || 0) / 1000) }));
+  setupReplay(state.file);
   drawCharts(!reduceMotion.matches);
   updateResend();
-  $("r-heading").focus();
+  window.scrollTo({ top: 0 });
+  $("r-heading").focus({ preventScroll: true });
 }
 
 function drawCharts(animate = false) {
   const r = state.result;
   if (!r) return;
   const level = levelOf(r);
-  const counted = level !== "recount" && Number.isInteger(r.rate_rounded);
+  const counted = isCounted(r);
   const wf = r.waveform || {};
+  state.chartW = $("strip-wrap").clientWidth;
   const n = renderStrip($("strip"), {
-    width: $("strip").parentElement.clientWidth,
+    width: state.chartW,
     duration: r.duration_s,
     signal: wf.signal,
     sampleRate: wf.sample_rate_hz,
@@ -426,15 +584,122 @@ function drawCharts(animate = false) {
     const cutoff = level === "fast" || level === "notfast" ? r.triage.cutoff_bpm : null;
     renderRuler($("ruler"), { width: $("ruler").parentElement.clientWidth, lo, hi, rate: r.rate_rounded, cutoff });
   }
+  if (!$("replay-box").hidden) updatePlayhead();
 }
 
 function drawEmpty() {
-  renderStrip($("strip-empty"), { width: $("strip-empty").parentElement.clientWidth, duration: RECORD_SECONDS });
+  const w = $("strip-empty").parentElement.clientWidth;
+  if (w) renderStrip($("strip-empty"), { width: w, duration: RECORD_SECONDS });
 }
 
+// ---------- replay: the clip stays in this browser, next to its breath marks ----------
+function setupReplay(file) {
+  teardownReplay();
+  show($("replay-btn"), Boolean(file));
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  state.replayUrl = url;
+  $("r-result").dataset.replay = "on";
+  const v = $("replay");
+  // some formats (for example MPEG-4 Part 2) cannot be played by the browser: then offer no replay
+  v.onerror = () => { if (state.replayUrl === url) hideReplay(); };
+  v.src = url;
+  v.addEventListener("loadedmetadata", () => {
+    if (Number.isFinite(v.duration)) return;
+    // MediaRecorder WebM has no duration until the browser has seen the end
+    const reset = () => { v.removeEventListener("durationchange", reset); v.currentTime = 0; };
+    v.addEventListener("durationchange", reset);
+    v.currentTime = 1e6;
+  }, { once: true });
+  setReplayLabel(false);
+}
+
+function teardownReplay() {
+  cancelAnimationFrame(state.replayRaf);
+  const v = $("replay");
+  v.pause();
+  if (state.replayUrl) {
+    v.removeAttribute("src");
+    v.load();
+    URL.revokeObjectURL(state.replayUrl);
+  }
+  state.replayUrl = null;
+  $("r-result").dataset.replay = "off";
+  show($("replay-box"), false);
+  setText($("replay-count"), "");
+  setPlayhead($("strip"), null);
+  setReplayLabel(false);
+}
+
+function hideReplay() {
+  cancelAnimationFrame(state.replayRaf);
+  show($("replay-btn"), false);
+  show($("replay-box"), false);
+  $("r-result").dataset.replay = "off";
+  setPlayhead($("strip"), null);
+}
+
+function setReplayLabel(playing) {
+  $("replay-btn").dataset.playing = playing ? "true" : "false";
+  setText($("replay-label"), playing ? t("pause") : t("replay"));
+}
+
+function updatePlayhead() {
+  const v = $("replay");
+  const n = setPlayhead($("strip"), v.currentTime);
+  const total = ((state.result && state.result.waveform && state.result.waveform.breath_times_s) || []).length;
+  setText($("replay-count"), isCounted(state.result) ? t("replayCount", { n, total }) : "");
+}
+
+function loopReplay() {
+  const v = $("replay");
+  updatePlayhead();
+  if (!v.paused && !v.ended) state.replayRaf = requestAnimationFrame(loopReplay);
+  else setReplayLabel(false);
+}
+
+async function toggleReplay() {
+  if (!state.replayUrl) return;
+  const v = $("replay");
+  show($("replay-box"), true);
+  if (v.paused || v.ended) {
+    if (v.ended) v.currentTime = 0;
+    try {
+      await v.play();
+    } catch (e) {
+      setReplayLabel(false);
+      if (e && e.name === "NotSupportedError") hideReplay();
+      return;
+    }
+    setReplayLabel(true);
+    cancelAnimationFrame(state.replayRaf);
+    loopReplay();
+  } else {
+    v.pause();
+    setReplayLabel(false);
+    updatePlayhead();
+  }
+}
+
+function seekReplay(e) {
+  if (!state.replayUrl || !state.result) return;
+  const svg = $("strip");
+  const rect = svg.getBoundingClientRect();
+  if (!rect.width || !svg._scale) return;
+  const tm = svg._scale.toTime(((e.clientX - rect.left) / rect.width) * svg.viewBox.baseVal.width);
+  show($("replay-box"), true);
+  const v = $("replay");
+  try { v.currentTime = tm; } catch { /* not seekable yet */ }
+  setPlayhead(svg, tm);
+  updatePlayhead();
+}
+
+// ---------- resetting ----------
 function newMeasurement() {
   cancelQuiet();
-  closeCam();
+  closeCam({ back: false });
+  teardownReplay();
+  manual.show(false);
   state.file = null;
   state.result = null;
   state.ageMonths = null;
@@ -446,7 +711,7 @@ function newMeasurement() {
   setText($("rec-status"), "");
   updateAgeHelp();
   show($("resend-box"), false);
-  panel("empty");
+  setView("setup");
   drawEmpty();
   window.scrollTo({ top: 0 });
   $("age").focus();
@@ -459,6 +724,20 @@ function cancelQuiet() {
   if (xhr) xhr.abort();
 }
 
+/** From an error: keep the age, drop the pending retry, and pick a video again. */
+function backToSetup() {
+  cancelQuiet();
+  setView("setup");
+  drawEmpty();
+  $("cam-open").focus();
+}
+
+function changeAge() {
+  if (!wide.matches) setView("setup");
+  $("age").focus();
+  $("age").select();
+}
+
 // ---------- samples ----------
 function renderSamples() {
   const list = $("samples");
@@ -466,14 +745,16 @@ function renderSamples() {
     const li = document.createElement("li");
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "btn sample";
+    btn.className = "sample";
     btn.dataset.sample = s.file;
-    const name = document.createElement("span");
-    name.textContent = t(s.label);
-    const tag = document.createElement("span");
-    tag.className = "sample-tag";
-    tag.textContent = t("sampleTag");
-    btn.append(name, tag);
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "spark-svg");
+    svg.setAttribute("aria-hidden", "true");
+    renderSpark(svg, s.wave);
+    const head = document.createElement("span");
+    head.className = "sample-head";
+    head.append(span("sample-name", t(s.label)), span("sample-meta mono", t(s.meta)));
+    btn.append(svg, head, span("sample-tag", t("sampleTag")));
     btn.addEventListener("click", () => useSample(s.file));
     li.append(btn);
     list.append(li);
@@ -488,49 +769,82 @@ async function useSample(path) {
     if (!r.ok) throw new Error(String(r.status));
     const blob = await r.blob();
     setText($("rec-status"), "");
-    await submit(new File([blob], path.split("/").pop(), { type: blob.type || "video/mp4" }));
+    await submit(new File([blob], path.split("/").pop(), { type: blob.type || "video/mp4" }), { source: "sample" });
   } catch {
     setText($("rec-status"), "");
     videoError(t("sampleFailed"));
   }
 }
 
+// ---------- layout helpers ----------
+function trackStatusbar() {
+  const bar = $("statusbar");
+  const set = () => document.documentElement.style.setProperty("--status-h", `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+  set();
+  new ResizeObserver(set).observe(bar);
+}
+
 // ---------- wiring ----------
 function init() {
   applyStrings();
+  initTheme($("theme-btn"));
+  setStatus("checking");
   setDisclaimer(t("disclaimerFallback"));
+  setUploadSub();
   renderBands();
   updateAgeHelp();
   renderSamples();
-  panel("empty");
-  drawEmpty();
+  manual = createManualCount();
+  setView("setup");
   camUi("off");
+  renderLive({ steady: null, light: null });
+  trackStatusbar();
+  drawEmpty();
 
   $("age").addEventListener("input", updateAgeHelp);
   for (const id of ["unit-m", "unit-y"]) $(id).addEventListener("change", updateAgeHelp);
+  $("age-minus").addEventListener("click", () => stepAge(-1));
+  $("age-plus").addEventListener("click", () => stepAge(1));
   $("cam-open").addEventListener("click", openCam);
   $("cam-close").addEventListener("click", () => { closeCam(); $("cam-open").focus(); });
   $("rec-btn").addEventListener("click", () => {
-    if (state.cam && state.cam.rec && state.cam.rec.state === "recording") stopRec();
-    else startRec();
+    const cam = state.cam;
+    if (!cam) return;
+    if (cam.rec && cam.rec.state === "recording") stopRec();
+    else if (cam.leadTimer) cancelLeadIn();
+    else startLeadIn();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && state.view === "camera") { closeCam(); $("cam-open").focus(); }
   });
   $("upload-btn").addEventListener("click", () => $("file").click());
   $("file").addEventListener("change", () => {
     const f = $("file").files && $("file").files[0];
-    if (f) submit(f);
+    if (f) submit(f, { source: "uploaded" });
     $("file").value = "";
   });
   $("cancel").addEventListener("click", cancel);
   $("retry-now").addEventListener("click", () => { clearTimers(); send(); });
-  $("error-new").addEventListener("click", newMeasurement);
+  $("error-back").addEventListener("click", backToSetup);
   $("new-btn").addEventListener("click", newMeasurement);
-  $("change-age").addEventListener("click", () => { $("age").focus(); $("age").select(); });
+  $("change-age").addEventListener("click", changeAge);
+  $("back-result").addEventListener("click", () => { setView("report"); $("r-heading").focus(); });
   $("resend").addEventListener("click", () => { if (state.file) submit(state.file, { probe: false }); });
+  for (const ev of ["loadedmetadata", "resize"]) $("preview").addEventListener(ev, fitOverlay);
+  new ResizeObserver(fitOverlay).observe($("viewfinder"));
+  $("replay-btn").addEventListener("click", toggleReplay);
+  $("replay").addEventListener("ended", () => { setReplayLabel(false); updatePlayhead(); });
+  $("strip-wrap").addEventListener("click", seekReplay);
+  $("print-btn").addEventListener("click", () => window.print());
 
   let resizeTimer = 0;
   new ResizeObserver(() => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { if (state.result) drawCharts(false); else drawEmpty(); }, 120);
+    resizeTimer = setTimeout(() => {
+      if (state.result && state.view === "report") {
+        if ($("strip-wrap").clientWidth !== state.chartW) drawCharts(false);
+      } else drawEmpty();
+    }, 120);
   }).observe($("step-result"));
 
   loadInfo();

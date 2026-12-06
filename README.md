@@ -56,6 +56,17 @@ make api                                          # API on http://127.0.0.1:8000
 `frontend/` is a single page (plain HTML, CSS and JavaScript modules, no build step) served by
 the API. Run `make api` and open http://127.0.0.1:8000. Browser tests: `make e2e`.
 
+- **Set-up panel:** the child's age with the IMCI band that applies, then record, upload or a
+  synthetic sample clip.
+- **Camera:** a full-screen viewfinder showing exactly what is recorded, a 3-second lead-in,
+  and live "hold still" and "too dark" hints worked out on the phone. The hints only guide;
+  they never count breaths.
+- **Report:** the reading, a rate scale with the age cutoff, and the breathing trace with each
+  detected breath numbered. "Replay clip" plays the video (kept only in the browser) with a
+  playhead over the marks. On a refusal, a 60-second hand-count timer. Printable.
+- Light and dark themes. The disclaimer stays visible on every screen.
+- Fonts: IBM Plex Sans and Mono, served from `frontend/fonts` (no third-party requests).
+
 ## API (for the Phase 4 frontend)
 `POST /api/analyze` takes a video and an optional `age_months`, and returns the rate, the
 quality verdict with reasons, the IMCI result and a breathing waveform. `GET /api/info` returns
@@ -177,7 +188,9 @@ docs/            API.md, PHASE4_FRONTEND.md
 - G. Farnebäck, "Two-frame motion estimation based on polynomial expansion", SCIA 2003, via OpenCV.
 - J. M. Bland and D. G. Altman, *Lancet* 1986 (limits of agreement); E. B. Wilson, *JASA* 1927 (interval).
 - Libraries: NumPy, SciPy, OpenCV, FastAPI, Uvicorn, Pydantic, PyYAML, Matplotlib, pytest, httpx2;
-  FFmpeg for video decoding.
+  FFmpeg for video decoding; Playwright for browser tests.
+- Fonts: IBM Plex Sans and IBM Plex Mono by IBM, SIL Open Font License 1.1
+  ([frontend/fonts/OFL.txt](frontend/fonts/OFL.txt)).
 - AI assistance: the code and documents were written with help from Kiro, an AI coding assistant.
 - All code was written during the hackathon period; the commit history shows the timeline.
 

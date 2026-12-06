@@ -29,7 +29,12 @@ def test_root_serves_the_app(client):
 
 
 @pytest.mark.parametrize("path,ctype", [("/app.js", "javascript"), ("/config.js", "javascript"),
-                                        ("/strings.js", "javascript"), ("/styles.css", "text/css")])
+                                        ("/strings.js", "javascript"), ("/live.js", "javascript"),
+                                        ("/manual.js", "javascript"), ("/theme.js", "javascript"),
+                                        ("/styles.css", "text/css"), ("/icon.svg", "image/svg+xml"),
+                                        ("/manifest.webmanifest", "manifest+json"),
+                                        ("/fonts/ibm-plex-sans-latin-400-normal.woff2", "font/woff2"),
+                                        ("/fonts/ibm-plex-mono-latin-600-normal.woff2", "font/woff2")])
 def test_assets_have_correct_content_types(client, path, ctype):
     r = client.get(path)
     assert r.status_code == 200 and ctype in r.headers["content-type"]
@@ -51,6 +56,13 @@ def test_frontend_references_no_external_urls():
                 if url not in allowed:
                     found.append(f"{f.name}: {url}")
     assert not found
+
+
+def test_every_font_in_the_stylesheet_ships_with_its_licence():
+    css = (FRONTEND / "styles.css").read_text()
+    fonts = re.findall(r'url\("(fonts/[^"]+)"\)', css)
+    assert fonts and all((FRONTEND / f).is_file() for f in fonts)
+    assert (FRONTEND / "fonts" / "OFL.txt").read_text().find("SIL Open Font License") >= 0
 
 
 def test_frontend_has_no_inline_scripts_or_styles():

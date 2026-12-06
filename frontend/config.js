@@ -5,6 +5,9 @@
 export const API_BASE = "";
 
 export const RECORD_SECONDS = 30;
+export const LEADIN_SECONDS = 3;     // countdown before recording, so the tap does not shake the phone
+export const MANUAL_SECONDS = 60;    // hand count on RECOUNT (IMCI counts for a full minute)
+export const THEME_KEY = "tachycam-theme";
 export const MAX_AUTO_RETRIES = 3;
 export const DEFAULT_RETRY_S = 10;
 
@@ -34,8 +37,9 @@ export const DEFAULT_RECORDER_BPS = 2500000;
 export const RECORDER_TYPES = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
 
 // Synthetic sample clips in samples/ (made with `python -m tachycam synth`). Labels are in strings.js.
+// `wave` draws the card's small preview: breaths shown and their height (0 = flat line).
 export const SAMPLES = [
-  { file: "samples/synthetic-36.mp4", label: "sample36" },
-  { file: "samples/synthetic-52.mp4", label: "sample52" },
-  { file: "samples/synthetic-still.mp4", label: "sampleStill" },
+  { file: "samples/synthetic-36.mp4", label: "sample36", meta: "sample36Meta", wave: { cycles: 4, amp: 1 } },
+  { file: "samples/synthetic-52.mp4", label: "sample52", meta: "sample52Meta", wave: { cycles: 6, amp: 1 } },
+  { file: "samples/synthetic-still.mp4", label: "sampleStill", meta: "sampleStillMeta", wave: { cycles: 4, amp: 0 } },
 ];

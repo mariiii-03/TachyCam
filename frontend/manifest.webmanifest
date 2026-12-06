@@ -1,0 +1,11 @@
+{
+  "name": "TachyCam breath count",
+  "short_name": "TachyCam",
+  "description": "Breath count from a chest video for the WHO IMCI fast-breathing check. Research prototype.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F4F4F1",
+  "theme_color": "#F4F4F1",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
