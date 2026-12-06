@@ -8,3 +8,6 @@ uvicorn==0.55.0
 python-multipart==0.0.34
 # fastapi 0.165's telemetry middleware crashes at startup with opentelemetry-api 1.46.0
 opentelemetry-api==1.45.3
+# ffmpeg binary for hosts that have none (Vercel). A system ffmpeg is used first.
+# 0.6.0 (80 MB) rather than 0.8.x (173 MB): Vercel's Python bundle limit is 500 MB.
+imageio-ffmpeg==0.6.0
