@@ -26,6 +26,9 @@ export const FALLBACK_INFO = {
 // MIME types the server maps to a video container when the file name has no extension.
 export const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime", "video/x-matroska", "video/x-msvideo", "video/3gpp"];
 
+// Recording bitrate: 30 s at 600 kbit/s is about 2.3 MB, under Vercel's 4 MB upload cap and
+// quick on slow connections. Analysis uses 160 px wide frames, so this loses nothing.
+export const RECORD_BITS_PER_SECOND = 600000;
 // MediaRecorder formats, in order of preference.
 export const RECORDER_TYPES = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
 

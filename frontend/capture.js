@@ -1,5 +1,5 @@
 // Camera and MediaRecorder helpers.
-import { RECORDER_TYPES } from "./config.js";
+import { RECORDER_TYPES, RECORD_BITS_PER_SECOND } from "./config.js";
 
 /** Why the camera cannot work here (a strings.js key), or null. */
 export function cameraProblem() {
@@ -9,9 +9,20 @@ export function cameraProblem() {
   return null;
 }
 
-/** Rear camera when there is one ("ideal", not "exact", so laptops with a front camera work). */
+/** Rear camera when there is one ("ideal", not "exact", so laptops with a front camera work).
+ * About 640x480 is plenty: the server analyses frames 160 px wide. */
 export function openCamera() {
-  return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+  return navigator.mediaDevices.getUserMedia({
+    video: { facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 } },
+    audio: false,
+  });
+}
+
+/** Recorder with a capped bitrate, so a 30 s clip stays small (see RECORD_BITS_PER_SECOND). */
+export function makeRecorder(stream, mime) {
+  const opts = { videoBitsPerSecond: RECORD_BITS_PER_SECOND };
+  if (mime) opts.mimeType = mime;
+  return new MediaRecorder(stream, opts);
 }
 
 export function cameraErrorKey(err) {
