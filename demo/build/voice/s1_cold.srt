@@ -1,0 +1,16 @@
+1
+00:00:00,050 --> 00:00:09,322
+In clinics without a doctor, a health worker decides whether a child gets antibiotics by counting the child's breaths for one full minute.
+
+2
+00:00:09,322 --> 00:00:13,164
+The child is crying, squirming, and won't sit still.
+
+3
+00:00:13,164 --> 00:00:17,929
+Miss a few breaths, and a child with pneumonia goes home untreated.
+
+4
+00:00:17,929 --> 00:00:24,140
+Pneumonia killed about seven hundred and forty thousand children under five in 2019.
+

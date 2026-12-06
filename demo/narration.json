@@ -1,0 +1,51 @@
+{
+  "voice": "en-US-AndrewMultilingualNeural",
+  "rate": "-4%",
+  "scenes": [
+    {
+      "id": "s1_cold",
+      "pad": 0.8,
+      "text": "In clinics without a doctor, a health worker decides whether a child gets antibiotics by counting the child's breaths for one full minute. The child is crying, squirming, and won't sit still. Miss a few breaths, and a child with pneumonia goes home untreated. Pneumonia killed about seven hundred and forty thousand children under five in 2019."
+    },
+    {
+      "id": "s2_title",
+      "pad": 0.8,
+      "text": "This is TachyCam. It counts breaths from a phone video of the chest, shows its working, and refuses when it isn't sure."
+    },
+    {
+      "id": "s3_fast",
+      "pad": 1.2,
+      "text": "Here it is, running. First, the child's age. Fourteen months, so the WHO cutoff is forty breaths a minute. Then a video. This is a synthetic test clip, breathing at fifty-two a minute. About three seconds later: fifty-two. Fast breathing. Every breath it counted is numbered on the trace. All five quality checks passed. And replay runs the clip under the marks, so a health worker can check each breath against the chest."
+    },
+    {
+      "id": "s4_notfast",
+      "pad": 1.0,
+      "text": "Same age. A clip at thirty-six a minute. Thirty-six, below the cutoff. Not fast. Same app, opposite decision, and both are correct."
+    },
+    {
+      "id": "s5_refuse",
+      "pad": 1.2,
+      "text": "Now a clip with no visible breathing. A system built to always answer would invent a number here. TachyCam refuses. It says, in plain words, which checks failed. Then it hands the decision back to the health worker, with a sixty second tap counter. A confident wrong number is worse than no number."
+    },
+    {
+      "id": "s6_pipeline",
+      "pad": 1.0,
+      "text": "Under the hood, the video is re-encoded to a steady thirty frames a second. Optical flow tracks motion in a four by four grid, so the face never needs to be filmed. The signals are filtered to breathing frequencies, and the most rhythmic cells are fused. Two independent methods estimate the rate: the spectral peak, and a count of breaths in time. Five quality checks decide whether to answer at all. Only then is the WHO cutoff applied."
+    },
+    {
+      "id": "s7_eval",
+      "pad": 1.0,
+      "text": "Now the evaluation. The quality gate was tuned on two subjects. Two others were held out, and scored once. Always guessing the average is off by twelve breaths a minute. The classic brightness method, by fourteen. TachyCam without its gate, by six. With the gate, it answered on seventy-five percent of clips, with a mean error of zero point three. And it refused all eight clips where its raw estimate was off by more than five."
+    },
+    {
+      "id": "s8_honest",
+      "pad": 0.8,
+      "text": "To be clear: these are synthetic videos. They show the code works, not that it is clinically accurate. One command, make synthetic, reruns every number here, with a fixed seed."
+    },
+    {
+      "id": "s9_close",
+      "pad": 2.5,
+      "text": "The most harmful error is a false not fast: a sick child sent home. TachyCam has not yet been tested on infants or sick children, and it says so on every screen. Next: real recordings, validation in a paediatric clinic against two clinicians' counts, and a fully offline phone version. TachyCam. Count the breaths. Show the working. Refuse when unsure."
+    }
+  ]
+}

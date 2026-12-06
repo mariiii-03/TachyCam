@@ -1,0 +1,24 @@
+1
+00:00:00,050 --> 00:00:05,611
+Under the hood, the video is re-encoded to a steady thirty frames a second.
+
+2
+00:00:05,611 --> 00:00:11,835
+Optical flow tracks motion in a four by four grid, so the face never needs to be filmed.
+
+3
+00:00:11,835 --> 00:00:17,721
+The signals are filtered to breathing frequencies, and the most rhythmic cells are fused.
+
+4
+00:00:17,721 --> 00:00:23,502
+Two independent methods estimate the rate: the spectral peak, and a count of breaths in time.
+
+5
+00:00:23,502 --> 00:00:26,901
+Five quality checks decide whether to answer at all.
+
+6
+00:00:26,901 --> 00:00:29,348
+Only then is the WHO cutoff applied.
+

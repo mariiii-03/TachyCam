@@ -1,0 +1,32 @@
+1
+00:00:00,050 --> 00:00:01,914
+Now the evaluation.
+
+2
+00:00:01,914 --> 00:00:05,260
+The quality gate was tuned on two subjects.
+
+3
+00:00:05,260 --> 00:00:08,138
+Two others were held out, and scored once.
+
+4
+00:00:08,138 --> 00:00:11,966
+Always guessing the average is off by twelve breaths a minute.
+
+5
+00:00:11,966 --> 00:00:14,934
+The classic brightness method, by fourteen.
+
+6
+00:00:14,934 --> 00:00:17,552
+TachyCam without its gate, by six.
+
+7
+00:00:17,552 --> 00:00:24,114
+With the gate, it answered on seventy-five percent of clips, with a mean error of zero point three.
+
+8
+00:00:24,114 --> 00:00:29,179
+And it refused all eight clips where its raw estimate was off by more than five.
+

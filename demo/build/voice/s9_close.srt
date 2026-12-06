@@ -1,0 +1,28 @@
+1
+00:00:00,050 --> 00:00:04,609
+The most harmful error is a false not fast: a sick child sent home.
+
+2
+00:00:04,609 --> 00:00:11,419
+TachyCam has not yet been tested on infants or sick children, and it says so on every screen.
+
+3
+00:00:11,419 --> 00:00:20,729
+Next: real recordings, validation in a paediatric clinic against two clinicians' counts, and a fully offline phone version.
+
+4
+00:00:20,729 --> 00:00:21,875
+TachyCam.
+
+5
+00:00:21,875 --> 00:00:23,255
+Count the breaths.
+
+6
+00:00:23,255 --> 00:00:24,427
+Show the working.
+
+7
+00:00:24,427 --> 00:00:26,119
+Refuse when unsure.
+

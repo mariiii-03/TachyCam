@@ -1,0 +1,12 @@
+1
+00:00:00,050 --> 00:00:03,046
+To be clear: these are synthetic videos.
+
+2
+00:00:03,046 --> 00:00:06,562
+They show the code works, not that it is clinically accurate.
+
+3
+00:00:06,562 --> 00:00:12,291
+One command, make synthetic, reruns every number here, with a fixed seed.
+
