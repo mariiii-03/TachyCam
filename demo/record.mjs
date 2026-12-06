@@ -125,17 +125,16 @@ async function appScenes(browser, ids) {
     await page.evaluate(() => document.getElementById("demo-badge").classList.add("on"));
     await moveTo(page, sample("synthetic-52"), 30);
     await at(c[4] + 0.4); await clickOn(page, sample("synthetic-52"));
-    await waitLevel(page, "FAST_BREATHING"); await sleep(250); await scrollTop(page);
+    await waitLevel(page, "fast"); await sleep(250); await scrollTop(page);
     await at(c[7] - 0.2); await scrollToSel(page, "#strip", 260); await moveTo(page, "#strip", 35);
-    await at(c[8]); await scrollToSel(page, "#r-result .checks, #r-result [class*=quality], #r-result section:has(h3)", 120)
-      .catch(() => page.mouse.wheel(0, 420));
+    await at(c[8]); await scrollToSel(page, "#checks", 140); await moveTo(page, "#checks-list", 35);
     await at(c[9] - 0.3); await scrollToSel(page, "#strip", 300); await sleep(600); await clickOn(page, "#replay-btn");
   });
 
   if (ids.includes("s4_notfast")) await capture(page, "s4_notfast", async (at, c) => {
     await scrollToSel(page, "#samples", 330); await sleep(800);
     await moveTo(page, sample("synthetic-36"), 30); await clickOn(page, sample("synthetic-36"));
-    await waitLevel(page, "NOT_FAST"); await sleep(200); await scrollTop(page);
+    await waitLevel(page, "notfast"); await sleep(200); await scrollTop(page);
     await at(c[2] + 0.2); await moveTo(page, "#r-result", 30);
   });
 
@@ -143,7 +142,7 @@ async function appScenes(browser, ids) {
     await scrollToSel(page, "#samples", 330); await sleep(800);
     await moveTo(page, sample("synthetic-still"), 30);
     await at(c[0] + 1.8); await clickOn(page, sample("synthetic-still"));
-    await waitLevel(page, "RECOUNT"); await sleep(200); await scrollTop(page);
+    await waitLevel(page, "recount"); await sleep(200); await scrollTop(page);
     await at(c[3] - 0.3); await scrollToSel(page, "#manual", 200); await sleep(800); await moveTo(page, "#manual-start", 30);
     await at(c[4] + 1.8); await clickOn(page, "#manual-start"); await sleep(900);
     for (let i = 0; i < 6; i++) { await clickOn(page, "#manual-tap"); await sleep(650); }
