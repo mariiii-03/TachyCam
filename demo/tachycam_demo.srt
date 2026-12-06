@@ -1,0 +1,203 @@
+1
+00:00:00,050 --> 00:00:09,322
+In clinics without a doctor, a health worker decides whether a child gets antibiotics by counting the child's breaths for one full minute.
+
+2
+00:00:09,322 --> 00:00:13,164
+The child is crying, squirming, and won't sit still.
+
+3
+00:00:13,164 --> 00:00:17,929
+Miss a few breaths, and a child with pneumonia goes home untreated.
+
+4
+00:00:17,929 --> 00:00:24,140
+Pneumonia killed about seven hundred and forty thousand children under five in 2019.
+
+5
+00:00:25,050 --> 00:00:26,471
+This is TachyCam.
+
+6
+00:00:26,471 --> 00:00:32,734
+It counts breaths from a phone video of the chest, shows its working, and refuses when it isn't sure.
+
+7
+00:00:33,650 --> 00:00:34,928
+Here it is, running.
+
+8
+00:00:34,928 --> 00:00:37,115
+First, the child's age.
+
+9
+00:00:37,115 --> 00:00:41,100
+Fourteen months, so the WHO cutoff is forty breaths a minute.
+
+10
+00:00:41,100 --> 00:00:42,206
+Then a video.
+
+11
+00:00:42,206 --> 00:00:46,738
+This is a synthetic test clip, breathing at fifty-two a minute.
+
+12
+00:00:46,738 --> 00:00:49,797
+About three seconds later: fifty-two.
+
+13
+00:00:49,797 --> 00:00:51,086
+Fast breathing.
+
+14
+00:00:51,086 --> 00:00:54,446
+Every breath it counted is numbered on the trace.
+
+15
+00:00:54,446 --> 00:00:56,633
+All five quality checks passed.
+
+16
+00:00:56,633 --> 00:01:03,847
+And replay runs the clip under the marks, so a health worker can check each breath against the chest.
+
+17
+00:01:05,150 --> 00:01:06,180
+Same age.
+
+18
+00:01:06,180 --> 00:01:08,042
+A clip at thirty-six a minute.
+
+19
+00:01:08,042 --> 00:01:10,373
+Thirty-six, below the cutoff.
+
+20
+00:01:10,373 --> 00:01:11,584
+Not fast.
+
+21
+00:01:11,584 --> 00:01:15,086
+Same app, opposite decision, and both are correct.
+
+22
+00:01:16,217 --> 00:01:18,706
+Now a clip with no visible breathing.
+
+23
+00:01:18,706 --> 00:01:22,482
+A system built to always answer would invent a number here.
+
+24
+00:01:22,482 --> 00:01:24,344
+TachyCam refuses.
+
+25
+00:01:24,344 --> 00:01:27,052
+It says, in plain words, which checks failed.
+
+26
+00:01:27,052 --> 00:01:32,156
+Then it hands the decision back to the health worker, with a sixty second tap counter.
+
+27
+00:01:32,156 --> 00:01:35,463
+A confident wrong number is worse than no number.
+
+28
+00:01:36,783 --> 00:01:42,344
+Under the hood, the video is re-encoded to a steady thirty frames a second.
+
+29
+00:01:42,344 --> 00:01:48,568
+Optical flow tracks motion in a four by four grid, so the face never needs to be filmed.
+
+30
+00:01:48,568 --> 00:01:54,454
+The signals are filtered to breathing frequencies, and the most rhythmic cells are fused.
+
+31
+00:01:54,454 --> 00:02:00,235
+Two independent methods estimate the rate: the spectral peak, and a count of breaths in time.
+
+32
+00:02:00,235 --> 00:02:03,634
+Five quality checks decide whether to answer at all.
+
+33
+00:02:03,634 --> 00:02:06,081
+Only then is the WHO cutoff applied.
+
+34
+00:02:07,217 --> 00:02:09,081
+Now the evaluation.
+
+35
+00:02:09,081 --> 00:02:12,427
+The quality gate was tuned on two subjects.
+
+36
+00:02:12,427 --> 00:02:15,305
+Two others were held out, and scored once.
+
+37
+00:02:15,305 --> 00:02:19,133
+Always guessing the average is off by twelve breaths a minute.
+
+38
+00:02:19,133 --> 00:02:22,101
+The classic brightness method, by fourteen.
+
+39
+00:02:22,101 --> 00:02:24,719
+TachyCam without its gate, by six.
+
+40
+00:02:24,719 --> 00:02:31,281
+With the gate, it answered on seventy-five percent of clips, with a mean error of zero point three.
+
+41
+00:02:31,281 --> 00:02:36,346
+And it refused all eight clips where its raw estimate was off by more than five.
+
+42
+00:02:37,483 --> 00:02:40,479
+To be clear: these are synthetic videos.
+
+43
+00:02:40,479 --> 00:02:43,995
+They show the code works, not that it is clinically accurate.
+
+44
+00:02:43,995 --> 00:02:49,724
+One command, make synthetic, reruns every number here, with a fixed seed.
+
+45
+00:02:50,650 --> 00:02:55,209
+The most harmful error is a false not fast: a sick child sent home.
+
+46
+00:02:55,209 --> 00:03:02,019
+TachyCam has not yet been tested on infants or sick children, and it says so on every screen.
+
+47
+00:03:02,019 --> 00:03:11,329
+Next: real recordings, validation in a paediatric clinic against two clinicians' counts, and a fully offline phone version.
+
+48
+00:03:11,329 --> 00:03:12,475
+TachyCam.
+
+49
+00:03:12,475 --> 00:03:13,855
+Count the breaths.
+
+50
+00:03:13,855 --> 00:03:15,027
+Show the working.
+
+51
+00:03:15,027 --> 00:03:16,719
+Refuse when unsure.

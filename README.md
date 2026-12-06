@@ -198,3 +198,6 @@ docs/            API.md, PHASE4_FRONTEND.md
 
 ## License
 MIT, see [LICENSE](LICENSE).
+
+## AI tools
+An AI coding assistant (Kiro) helped write code and produced the demo video in `demo/` (scene scripts, recording and editing). The video narration is an AI voice (Microsoft Edge neural TTS via `edge-tts`).

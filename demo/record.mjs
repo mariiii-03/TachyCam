@@ -30,7 +30,7 @@ async function capture(page, id, run) {
   cdp.on("Page.screencastFrame", async ({ data, metadata, sessionId }) => {
     const f = path.join(dir, `${String(frames.length).padStart(5, "0")}.jpg`);
     writeFileSync(f, Buffer.from(data, "base64"));
-    frames.push({ f, t: metadata.timestamp });
+    frames.push({ f, t: Date.now() / 1000 }); // arrival time: the CDP timestamp clock can be offset from Date.now
     cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
   });
   await cdp.send("Page.startScreencast", { format: "jpeg", quality: 92, maxWidth: 1920, maxHeight: 1080, everyNthFrame: 1 });
@@ -41,6 +41,7 @@ async function capture(page, id, run) {
   await at(dur);
   await cdp.send("Page.stopScreencast");
   await sleep(150);
+  await cdp.detach();
   // ffconcat with real frame timings, then resample to constant 30 fps of exactly `dur` seconds
   const lines = ["ffconcat version 1.0"];
   frames.forEach((fr, i) => {
@@ -157,7 +158,7 @@ try {
   const termHtml = () => {
     const log = existsSync("/tmp/tc_synth.log") ? readFileSync("/tmp/tc_synth.log", "utf8") : "";
     const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-    const tail = log.trim().split("\n").filter((l) => l.trim()).slice(-17).map((l) => {
+    const tail = log.trim().split("\n").filter((l) => l.trim()).slice(-16).map((l) => {
       const e = esc(l.length > 84 ? l.slice(0, 83) + "…" : l);
       return /MAE|accepted|refused|within|sensitivity/i.test(l) ? `<span class="hl">${e}</span>` : e;
     });
@@ -167,6 +168,6 @@ try {
     for (const id of ["s1_cold", "s2_title", "s6_pipeline", "s7_eval", "s8_honest", "s9_close"].filter(want))
       await htmlScene(browser, id, id === "s8_honest" ? (p) => p.evaluate((h) => window.setTerm(h), termHtml()) : null);
   })();
-  const app = appScenes(browser, ["s3_fast", "s4_notfast", "s5_refuse"].filter(want));
-  await Promise.all([html, app]);
+  await html; // one scene at a time, so screencast frames are not starved of CPU
+  await appScenes(browser, ["s3_fast", "s4_notfast", "s5_refuse"].filter(want));
 } finally { await browser.close(); }
